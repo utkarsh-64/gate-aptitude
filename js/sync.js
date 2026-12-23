@@ -10,9 +10,12 @@
   const call = (o = {}, auth = token) => fetch(URL_ + (o.method ? '' : '?ref=' + BRANCH), { cache: 'no-store', ...o, headers: { Accept: 'application/vnd.github+json', ...(auth ? { Authorization: 'Bearer ' + auth } : {}) } });
   async function pull() {
     let r = await call(); if (r.status === 401 && token) { st.expired = true; r = await call({}, null); }
+    // Anonymous API reads are capped per network, so without a token fall back to the raw file (up to 5 minutes old).
+    if ((r.status === 403 || r.status === 429) && (!token || st.expired)) { const f = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/progress.json`, { cache: 'no-store' }); if (f.ok) return take(await f.json()); }
     if (r.status === 404) { sha = null; last = ''; return; } if (!r.ok) throw fail(r.status === 403 || r.status === 429 ? 'GitHub is limiting requests. It will retry later.' : 'GitHub did not answer (' + r.status + ').', r.status);
-    const j = await r.json(), o = JSON.parse(atob(j.content.replace(/\s/g, ''))); sha = j.sha; const c = State.clean(o.by ? o : { ...o, by: {} }); last = text(c); H.merge(c);
+    const j = await r.json(); sha = j.sha; take(JSON.parse(atob(j.content.replace(/\s/g, ''))));
   }
+  function take(o) { const c = State.clean(o.by ? o : { ...o, by: {} }); last = text(c); H.merge(c); }
   const put = (body, x) => call({ method: 'PUT', body: JSON.stringify({ message: 'Update progress', branch: BRANCH, content: btoa(body), ...(sha ? { sha } : {}) }), ...x });
   async function run() {
     clearTimeout(timer); st.expired = false;

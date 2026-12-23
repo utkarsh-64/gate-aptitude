@@ -6,7 +6,7 @@ A static website for the GATE General Aptitude section (10 questions, 15 marks).
 - **Topics:** 21 topics with short notes and 10-question sets, most with freshly generated numbers
 - **Mock:** 10 questions in 18 minutes with GATE negative marking
 - **Mistakes:** wrong answers return after 1, 3 and 7 days
-- **Progress:** accuracy by topic, plus copy/paste backup to move between devices
+- **Progress:** accuracy by topic, plus a share link that adds your progress to another device
 
 Progress is stored in your browser. There is no server, account or tracking.
 
@@ -16,4 +16,4 @@ Settings → Pages → Source: *Deploy from a branch* → Branch: `main`, folder
 
 ## Develop
 
-Open `index.html` in a browser; there is no build step. Run `node test/test.js` after changing questions.
+Open `index.html` in a browser; there is no build step. Run `node test/test.js` after changing questions and `node test/state.js` after changing how progress is saved. Add new questions at the end of a topic's list in `js/bank.js`, because saved mistakes refer to them by position.

@@ -1,23 +1,9 @@
 (function () {
-  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'gate-ga-v1', EXAMS = ['2027-02-06', '2027-02-07', '2027-02-13', '2027-02-14', '2027-02-20', '2027-02-21'];
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'gate-ga-v1', EXAMS = State.EXAMS;
   const MOCK_MIN = 18, LET = 'ABCD', byId = Object.fromEntries(TOPICS.map(t => [t.id, t]));
-  const fresh = () => ({ exam: EXAMS[0], stats: {}, done: {}, log: {}, wrong: {}, seen: {}, mocks: [], live: null });
-  let S = fresh(), timer = null, onKey = null;
-  try { S = clean(JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { }
+  let DEV = Math.random().toString(36).slice(2, 10).padEnd(8, '0'), S = State.fresh(), timer = null, onKey = null;
+  try { DEV = localStorage.getItem(KEY + '-dev') || DEV; localStorage.setItem(KEY + '-dev', DEV); S = State.clean(JSON.parse(localStorage.getItem(KEY)), DEV); } catch (e) { }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
-  // Accept only expected shapes, so a pasted backup cannot inject markup.
-  function clean(o) {
-    const r = fresh(), n = x => Math.max(0, Number(x) || 0), day = d => /^\d{4}-\d\d-\d\d$/.test(d), ob = x => Object.entries(x && typeof x === 'object' ? x : {});
-    if (EXAMS.includes(o.exam)) r.exam = o.exam;
-    ob(o.stats).forEach(([k, v]) => { if (byId[k] && v) r.stats[k] = { n: n(v.n), c: n(v.c), t: n(v.t) }; });
-    ob(o.done).forEach(([k, v]) => { if (byId[k] && day(v)) r.done[k] = v; });
-    ob(o.log).forEach(([k, v]) => { if (day(k) && Array.isArray(v)) r.log[k] = v.filter(x => /^[a-z:]+$/.test(x)); });
-    ob(o.wrong).forEach(([k, v]) => { if (Gen.T[k] && v && day(v.due)) r.wrong[k] = { s: n(v.s), b: Math.min(2, n(v.b)), due: v.due }; });
-    ob(o.seen).forEach(([k, v]) => { if (Gen.T[k]) r.seen[k] = n(v); });
-    if (Array.isArray(o.mocks)) r.mocks = o.mocks.filter(m => m && day(m.d)).map(m => ({ d: m.d, s: Number(m.s) || 0, c: n(m.c), a: n(m.a) }));
-    const l = o.live; if (l && Array.isArray(l.q) && l.q.length && l.q.every(x => Array.isArray(x) && Gen.T[x[0]])) r.live = { q: l.q.map(x => [x[0], n(x[1])]), a: l.q.map((_, i) => { const v = l.a && l.a[i]; return [0, 1, 2, 3].includes(v) ? v : null; }), mk: l.q.map((_, i) => !!(l.mk && l.mk[i])), end: n(l.end), i: Math.min(n(l.i), l.q.length - 1) };
-    return r;
-  }
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const today = () => iso(new Date()), at = s => new Date(s + 'T12:00:00'), plus = (s, n) => { const d = at(s); d.setDate(d.getDate() + n); return iso(d); }, gap = (a, b) => Math.round((at(b) - at(a)) / 864e5);
   const nice = s => at(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -54,6 +40,7 @@
       ${S.live ? '<p class="card row sp"><span>You have a mock in progress.</span><a class="btn pri" href="#/mock">Resume mock</a></p>' : ''}
       <h2>Today, ${nice(today())}</h2>${list(T.map(x => `<a href="${x[2]}"><span class="tick ${ok(x) ? 'on' : ''}">${ok(x) ? '✓' : ''}</span>${x[1]}<span class="r">${ok(x) ? 'Done' : x[0] === 'mock' ? MOCK_MIN + ' min' : x[0].startsWith('topic') ? 'Notes + 10 questions' : ''}</span></a>`))}
       ${nx ? `<p style="margin-top:14px"><a class="btn pri" href="${nx[2]}">Start: ${nx[1]}</a></p>` : '<p style="margin-top:14px"><b>Today’s work is done.</b> <a href="#/practice/mixed">Do extra mixed practice</a></p>'}
+      <p><a href="#/progress">Switching device? Share your progress</a></p>
       ${wk.length ? `<h2>Next ${wk.length} day${wk.length > 1 ? 's' : ''}</h2>${list(wk.map(x => `<div class="it"><span>${x.T.map(t => t[1]).join('; ')}</span><span class="r">${nice(x.d)}</span></div>`))}` : ''}${examPick()}`, bindExam);
     },
     topics: () => html(`<h1>Topics</h1><p class="mut">Listed in study order. A topic counts as covered after one 10-question set.</p>${list(TOPICS.map(t => `<a href="#/topic/${t.id}"><span class="tick ${S.done[t.id] ? 'on' : ''}">${S.done[t.id] ? '✓' : ''}</span><span>${t.name}<br><span class="mut" style="font-size:.88rem">${t.area}</span></span><span class="r">${acc(t.id) === null ? 'Not started' : pct(acc(t.id)) + ' correct'}</span></a>`))}<p style="margin-top:16px"><a class="btn" href="#/practice/mixed">Mixed practice, all topics</a></p>`),
@@ -76,22 +63,28 @@
       html(`<h1>Progress</h1>${tot[0] ? `<p><span class="big">${pct(tot[1] / tot[0])}</span> correct over ${tot[0]} questions</p>` : '<p class="mut">Answer some questions to see your accuracy here.</p>'}
       <h2>By topic</h2>${list(TOPICS.map(t => `<a href="#/topic/${t.id}">${t.name}<span class="r">${acc(t.id) === null ? '–' : `${pct(acc(t.id))} of ${S.stats[t.id].n}`}</span><span class="meter"><i style="width:${(acc(t.id) || 0) * 100}%"></i></span></a>`))}
       ${S.mocks.length ? `<h2>Mocks</h2>${mockList()}` : ''}
-      <h2>Move to another device</h2><p>Progress is saved in this browser only. Copy the backup here, then paste and restore it on the other device.</p><div class="card"><label for="bk">Backup text</label><textarea id="bk" spellcheck="false"></textarea><div class="row" style="margin-top:10px"><button id="cp">Copy my progress</button><button id="rs">Restore from text</button><span id="msg" role="status"></span></div></div>`, () => {
-        $('#cp').onclick = async () => { const b = $('#bk'); b.value = JSON.stringify(S); b.select(); try { await navigator.clipboard.writeText(b.value); $('#msg').textContent = 'Copied.'; } catch (e) { $('#msg').textContent = 'Text selected. Copy it now.'; } };
-        $('#rs').onclick = () => { let o; try { o = JSON.parse($('#bk').value); if (!o || !o.stats || !o.log) throw 0; } catch (e) { return $('#msg').textContent = 'That is not a valid backup. Paste the whole text.'; } if (!confirm('Replace the progress on this device with the backup?')) return; S = clean(o); save(); V.progress(); $('#msg').textContent = 'Restored.'; };
+      <h2 id="mv">Use another device</h2><div class="card"><p><b>1. On this device:</b> make a link and send it to yourself.</p><p class="row"><button class="pri" id="sh">Share my progress</button><span id="m1" role="status"></span></p><p><b>2. On the other device:</b> open that link. Its progress is added to what is already there.</p><label for="bk">If the link opens in the wrong browser, paste it here instead:</label><textarea id="bk" spellcheck="false" style="min-height:60px"></textarea><div class="row" style="margin-top:10px"><button id="rs">Add progress</button><span id="m2" role="status"></span></div></div>`, () => {
+        let url = null; State.pack(S).then(c => url = location.href.split('#')[0] + '#/load/' + c); // ready before the tap, as sharing must start at once
+        $('#sh').onclick = async () => { if (!url) return; const m = $('#m1'); if (navigator.share && matchMedia('(pointer: coarse)').matches) try { await navigator.share({ title: 'My GATE progress', url }); return; } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); m.textContent = 'Link copied. Send it to your other device.'; } catch (e) { $('#bk').value = url; $('#bk').select(); m.textContent = 'Copy the link selected below.'; } };
+        $('#rs').onclick = async () => { let o; try { o = await State.unpack($('#bk').value); } catch (e) { return $('#m2').textContent = 'That link is incomplete or not from this site. Copy the whole link again.'; } S = State.merge(S, o); save(); V.progress(); $('#m2').textContent = 'Progress added.'; };
       });
+    },
+    load: async code => {
+      let o; html('<p>Reading the link…</p>'); const h = location.hash; try { o = await State.unpack(code || ''); } catch (e) { if (location.hash === h) html('<h1>This link did not work</h1><p>It may have been cut short when it was sent. On the other device, share your progress again and copy the whole link.</p><a class="btn" href="#/">Go to today</a>'); return; } if (location.hash !== h) return;
+      const c = s => Object.values(s.stats).reduce((a, v) => a + v.n, 0), m = State.merge(S, o);
+      html(`<h1>Add progress from your other device?</h1><div class="card"><table style="margin:0"><tr><th></th><th>Questions</th><th>Topics</th><th>Mocks</th></tr>${[['This device now', S], ['From the link', o], ['Combined', m]].map(([l, s]) => `<tr><td>${l}</td><td>${c(s)}</td><td>${Object.keys(s.done).length}</td><td>${s.mocks.length}</td></tr>`).join('')}</table></div><div class="row"><button class="pri" id="ad">Add progress</button><a class="btn" href="#/">Cancel</a></div>`, () => $('#ad').onclick = () => { S = State.merge(S, o); save(); location.replace('#/progress'); });
     }
   };
   const list = a => `<ul class="list">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
   const mockList = () => list(S.mocks.slice(-10).reverse().map(m => `<div class="it">${nice(m.d)}<span class="r">${m.c} of ${m.a} attempted correct</span><b>${m.s.toFixed(2)} / 15</b></div>`));
   const examPick = () => `<h2>Exam date</h2><p class="mut">Set the date on your admit card. The earliest GATE 2027 date is the default.</p><select id="ex" aria-label="Exam date">${EXAMS.map(d => `<option value="${d}" ${d === S.exam ? 'selected' : ''}>${nice(d)} 2027</option>`).join('')}</select>`;
-  const bindExam = () => $('#ex').onchange = e => { S.exam = e.target.value; save(); V[''](); };
+  const bindExam = () => $('#ex').onchange = e => { S.exam = e.target.value; S.examAt = Date.now(); save(); V[''](); };
   function html(h, f) { clearInterval(timer); onKey = null; app.innerHTML = h; if (f) f(); }
   function record(q, ok, sec) {
-    const s = S.stats[q.t] = S.stats[q.t] || { n: 0, c: 0, t: 0 }; s.n++; s.c += ok ? 1 : 0; s.t += Math.min(300, sec); S.seen[q.id] = (S.seen[q.id] || 0) + 1;
+    const D = S.by[DEV] = S.by[DEV] || {}, s = D[q.t] = D[q.t] || { n: 0, c: 0, t: 0 }; s.n++; s.c += ok ? 1 : 0; s.t += Math.round(Math.min(300, sec)); State.total(S); S.seen[q.id] = (S.seen[q.id] || 0) + 1;
     const w = S.wrong[q.id];
-    if (!ok) S.wrong[q.id] = { s: q.seed, b: 0, due: plus(today(), 1) };
-    else if (w && w.due <= today()) { if (w.b >= 2) delete S.wrong[q.id]; else { w.b++; w.due = plus(today(), [1, 3, 7][w.b]); } }
+    if (!ok) { S.wrong[q.id] = { b: 0, due: plus(today(), 1), u: Date.now() }; delete S.gone[q.id]; }
+    else if (w && w.due <= today()) { if (w.b >= 2) { delete S.wrong[q.id]; S.gone[q.id] = Date.now(); } else { w.b++; w.u = Date.now(); w.due = plus(today(), [1, 3, 7][w.b]); } }
   }
   const opts = (q, f) => `<div class="opts ${q.pic ? 'pic' : ''}">${q.o.map((o, i) => `<button class="opt ${f(i)}" data-i="${i}"><span class="k">${LET[i]}</span><span>${o}</span></button>`).join('')}</div>`;
 
@@ -131,12 +124,13 @@
     };
     const submit = () => {
       clearInterval(timer); let sc = 0, c = 0, a = 0; Q.forEach((q, i) => { if (L.a[i] === null) return; a++; const ok = L.a[i] === q.a; c += ok; sc += ok ? q.m : -q.m / 3; record(q, ok, spent[i]); });
-      const A = L.a; S.live = null; S.mocks.push({ d: today(), s: Math.round(sc * 100) / 100, c, a }); log('mock'); save(); scrollTo(0, 0);
+      const A = L.a; S.live = null; S.mocks.push({ d: today(), s: Math.round(sc * 100) / 100, c, a, k: DEV + Date.now() }); log('mock'); save(); scrollTo(0, 0);
       html(`<h1>Mock result</h1><p><span class="big">${sc.toFixed(2)}</span> out of 15</p><p>${c} correct, ${a - c} wrong, ${Q.length - a} unanswered. Wrong answers cost ${Q.reduce((s, q, i) => s + (A[i] !== null && A[i] !== q.a ? q.m / 3 : 0), 0).toFixed(2)} marks.</p><h2>Solutions</h2>${Q.map((q, i) => `<div class="card"><p class="mut">Question ${i + 1} · ${byId[q.t].name} · <b class="v ${A[i] === q.a ? 'g' : A[i] === null ? '' : 'b'}">${A[i] === q.a ? 'Correct, +' + q.m : A[i] === null ? 'Unanswered, 0' : 'Wrong, −' + q.m + '/3'}</b></p><div class="q">${q.q}</div>${opts(q, k => k === q.a ? 'ok' : k === A[i] ? 'no' : '').replace(/<button /g, '<button disabled ')}<div class="sol">${q.s}</div></div>`).join('')}<a class="btn pri" href="#/">Back to today</a>`);
     };
     draw();
   }
   function route() { const [a, b] = location.hash.replace(/^#\/?/, '').split('/'), v = Object.hasOwn(V, a) ? a : ''; document.querySelectorAll('nav a').forEach(x => { const h = x.getAttribute('href').slice(2); if (h === (['topic', 'practice'].includes(v) ? 'topics' : v)) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); V[v](b); scrollTo(0, 0); }
   addEventListener('hashchange', route); addEventListener('keydown', e => { if (onKey && !e.ctrlKey && !e.metaKey && !e.altKey) onKey(e); });
+  addEventListener('storage', e => { if (e.key === KEY && e.newValue) try { S = State.merge(S, State.clean(JSON.parse(e.newValue), DEV)); } catch (x) { } });
   route();
 })();

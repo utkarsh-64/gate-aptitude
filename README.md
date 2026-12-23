@@ -6,9 +6,9 @@ A static website for the GATE General Aptitude section (10 questions, 15 marks).
 - **Topics:** 21 topics with short notes and 10-question sets, most with freshly generated numbers
 - **Mock:** 10 questions in 18 minutes with GATE negative marking
 - **Mistakes:** wrong answers return after 1, 3 and 7 days
-- **Progress:** accuracy by topic, plus a share link that adds your progress to another device
+- **Progress:** accuracy by topic, saved to `progress.json` on the `progress` branch so every device sees it
 
-Progress is stored in your browser. There is no server, account or tracking.
+Each browser keeps its own copy and merges it with `progress.json` through the GitHub API. That file is public, like the repo. Saving needs a fine-grained token (this repo only, Contents: Read and write), which is kept in the browser and must never be committed.
 
 ## Publish with GitHub Pages
 

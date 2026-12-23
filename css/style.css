@@ -39,9 +39,10 @@ table{border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}t
 .time{font-variant-numeric:tabular-nums;font-weight:700;font-size:1.15rem}.time.low{color:var(--no)}
 .big{font-size:2.1rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;width:110px;flex:none}.meter i{display:block;height:100%;background:var(--ac)}
-textarea,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;min-height:44px;max-width:100%}
+textarea,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;min-height:44px;max-width:100%}
 textarea{width:100%;min-height:90px;font-size:.85rem}
 .notes li{margin-bottom:7px}
 @media(max-width:520px){.meter{width:56px}header{padding:10px 12px}nav{width:100%;justify-content:space-between}nav a{padding:8px 6px;font-size:.94rem}}
 @media(max-width:520px){th,td{padding:6px 7px;font-size:.92rem}.card{padding:15px}}
 @media(max-width:350px){th,td{padding:5px 4px;font-size:.8rem}}
+input{flex:1 1 200px;min-width:0}summary{cursor:pointer;padding:12px 0}

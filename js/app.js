@@ -1,9 +1,10 @@
 (function () {
   const $ = s => document.querySelector(s), app = $('#app'), KEY = 'gate-ga-v1', EXAMS = State.EXAMS;
   const MOCK_MIN = 18, LET = 'ABCD', byId = Object.fromEntries(TOPICS.map(t => [t.id, t]));
-  let DEV = Math.random().toString(36).slice(2, 10).padEnd(8, '0'), S = State.fresh(), timer = null, onKey = null;
+  let DEV = Math.random().toString(36).slice(2, 10).padEnd(8, '0'), S = State.fresh(), view = null, timer = null, onKey = null;
   try { DEV = localStorage.getItem(KEY + '-dev') || DEV; localStorage.setItem(KEY + '-dev', DEV); S = State.clean(JSON.parse(localStorage.getItem(KEY)), DEV); } catch (e) { }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+  function store() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+  function save() { store(); Sync.changed(); }
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const today = () => iso(new Date()), at = s => new Date(s + 'T12:00:00'), plus = (s, n) => { const d = at(s); d.setDate(d.getDate() + n); return iso(d); }, gap = (a, b) => Math.round((at(b) - at(a)) / 864e5);
   const nice = s => at(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -40,7 +41,7 @@
       ${S.live ? '<p class="card row sp"><span>You have a mock in progress.</span><a class="btn pri" href="#/mock">Resume mock</a></p>' : ''}
       <h2>Today, ${nice(today())}</h2>${list(T.map(x => `<a href="${x[2]}"><span class="tick ${ok(x) ? 'on' : ''}">${ok(x) ? '✓' : ''}</span>${x[1]}<span class="r">${ok(x) ? 'Done' : x[0] === 'mock' ? MOCK_MIN + ' min' : x[0].startsWith('topic') ? 'Notes + 10 questions' : ''}</span></a>`))}
       ${nx ? `<p style="margin-top:14px"><a class="btn pri" href="${nx[2]}">Start: ${nx[1]}</a></p>` : '<p style="margin-top:14px"><b>Today’s work is done.</b> <a href="#/practice/mixed">Do extra mixed practice</a></p>'}
-      <p><a href="#/progress">Switching device? Share your progress</a></p>
+      <p class="mut"><span class="sync" role="status">${note()}</span> ${Sync.on() ? '' : '<a href="#/progress">Save progress to GitHub from this device</a>'}</p>
       ${wk.length ? `<h2>Next ${wk.length} day${wk.length > 1 ? 's' : ''}</h2>${list(wk.map(x => `<div class="it"><span>${x.T.map(t => t[1]).join('; ')}</span><span class="r">${nice(x.d)}</span></div>`))}` : ''}${examPick()}`, bindExam);
     },
     topics: () => html(`<h1>Topics</h1><p class="mut">Listed in study order. A topic counts as covered after one 10-question set.</p>${list(TOPICS.map(t => `<a href="#/topic/${t.id}"><span class="tick ${S.done[t.id] ? 'on' : ''}">${S.done[t.id] ? '✓' : ''}</span><span>${t.name}<br><span class="mut" style="font-size:.88rem">${t.area}</span></span><span class="r">${acc(t.id) === null ? 'Not started' : pct(acc(t.id)) + ' correct'}</span></a>`))}<p style="margin-top:16px"><a class="btn" href="#/practice/mixed">Mixed practice, all topics</a></p>`),
@@ -63,7 +64,10 @@
       html(`<h1>Progress</h1>${tot[0] ? `<p><span class="big">${pct(tot[1] / tot[0])}</span> correct over ${tot[0]} questions</p>` : '<p class="mut">Answer some questions to see your accuracy here.</p>'}
       <h2>By topic</h2>${list(TOPICS.map(t => `<a href="#/topic/${t.id}">${t.name}<span class="r">${acc(t.id) === null ? '–' : `${pct(acc(t.id))} of ${S.stats[t.id].n}`}</span><span class="meter"><i style="width:${(acc(t.id) || 0) * 100}%"></i></span></a>`))}
       ${S.mocks.length ? `<h2>Mocks</h2>${mockList()}` : ''}
-      <h2 id="mv">Use another device</h2><div class="card"><p><b>1. On this device:</b> make a link and send it to yourself.</p><p class="row"><button class="pri" id="sh">Share my progress</button><span id="m1" role="status"></span></p><p><b>2. On the other device:</b> open that link. Its progress is added to what is already there.</p><label for="bk">If the link opens in the wrong browser, paste it here instead:</label><textarea id="bk" spellcheck="false" style="min-height:60px"></textarea><div class="row" style="margin-top:10px"><button id="rs">Add progress</button><span id="m2" role="status"></span></div></div>`, () => {
+      <h2>Save to GitHub</h2><div class="card">${Sync.on() ? `<p><span class="sync" role="status">${note()}</span></p><p>This device loads and saves <code>progress.json</code> in your repo by itself.</p><div class="row"><button id="sy">Sync now</button><button id="fg">Remove token from this device</button></div>` : `<p>This device loads your progress from the repo. To save from it too, add a GitHub token once.</p><ol style="padding-left:22px"><li><a href="https://github.com/settings/personal-access-tokens/new?name=GATE+progress&target_name=utkarsh-64&expires_in=90&contents=write" target="_blank" rel="noopener">Create a token on GitHub</a>.</li><li>Under Repository access, choose <b>Only select repositories</b>, then <b>gate-aptitude</b>.</li><li>Check that Contents is set to <b>Read and write</b>, generate the token and copy it.</li></ol><label for="tk">Token</label><div class="row"><input id="tk" type="password" autocomplete="off" spellcheck="false"><button class="pri" id="cn">Start saving</button></div><p id="m3" role="status" style="margin:10px 0 0"></p><p class="mut" style="margin:10px 0 0">The token stays in this browser. Do not paste it anywhere else.</p>`}</div>
+      <details><summary>Move progress with a link instead</summary><div class="card" style="margin-top:10px"><p><b>1. On this device:</b> make a link and send it to yourself.</p><p class="row"><button class="pri" id="sh">Share my progress</button><span id="m1" role="status"></span></p><p><b>2. On the other device:</b> open that link. Its progress is added to what is already there.</p><label for="bk">If the link opens in the wrong browser, paste it here instead:</label><textarea id="bk" spellcheck="false" style="min-height:60px"></textarea><div class="row" style="margin-top:10px"><button id="rs">Add progress</button><span id="m2" role="status"></span></div></div></details>`, () => {
+        if ($('#sy')) { $('#sy').onclick = () => Sync.sync(); $('#fg').onclick = () => { Sync.forget(); V.progress(); }; }
+        if ($('#cn')) $('#cn').onclick = async () => { const m = $('#m3'); $('#cn').disabled = true; m.textContent = 'Checking…'; const e = await Sync.connect($('#tk').value); if (!e) { if (view === 'progress') V.progress(); return; } m.textContent = e; $('#cn').disabled = false; };
         let url = null; State.pack(S).then(c => url = location.href.split('#')[0] + '#/load/' + c); // ready before the tap, as sharing must start at once
         $('#sh').onclick = async () => { if (!url) return; const m = $('#m1'); if (navigator.share && matchMedia('(pointer: coarse)').matches) try { await navigator.share({ title: 'My GATE progress', url }); return; } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); m.textContent = 'Link copied. Send it to your other device.'; } catch (e) { $('#bk').value = url; $('#bk').select(); m.textContent = 'Copy the link selected below.'; } };
         $('#rs').onclick = async () => { let o; try { o = await State.unpack($('#bk').value); } catch (e) { return $('#m2').textContent = 'That link is incomplete or not from this site. Copy the whole link again.'; } S = State.merge(S, o); save(); V.progress(); $('#m2').textContent = 'Progress added.'; };
@@ -75,6 +79,7 @@
       html(`<h1>Add progress from your other device?</h1><div class="card"><table style="margin:0"><tr><th></th><th>Questions</th><th>Topics</th><th>Mocks</th></tr>${[['This device now', S], ['From the link', o], ['Combined', m]].map(([l, s]) => `<tr><td>${l}</td><td>${c(s)}</td><td>${Object.keys(s.done).length}</td><td>${s.mocks.length}</td></tr>`).join('')}</table></div><div class="row"><button class="pri" id="ad">Add progress</button><a class="btn" href="#/">Cancel</a></div>`, () => $('#ad').onclick = () => { S = State.merge(S, o); save(); location.replace('#/progress'); });
     }
   };
+  const note = () => Sync.st.msg;
   const list = a => `<ul class="list">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
   const mockList = () => list(S.mocks.slice(-10).reverse().map(m => `<div class="it">${nice(m.d)}<span class="r">${m.c} of ${m.a} attempted correct</span><b>${m.s.toFixed(2)} / 15</b></div>`));
   const examPick = () => `<h2>Exam date</h2><p class="mut">Set the date on your admit card. The earliest GATE 2027 date is the default.</p><select id="ex" aria-label="Exam date">${EXAMS.map(d => `<option value="${d}" ${d === S.exam ? 'selected' : ''}>${nice(d)} 2027</option>`).join('')}</select>`;
@@ -89,6 +94,7 @@
   const opts = (q, f) => `<div class="opts ${q.pic ? 'pic' : ''}">${q.o.map((o, i) => `<button class="opt ${f(i)}" data-i="${i}"><span class="k">${LET[i]}</span><span>${o}</span></button>`).join('')}</div>`;
 
   function quiz(name, refs, finish, again) {
+    view = null;
     let i = 0, right = 0, t0; const miss = [];
     const show = () => {
       const q = Gen.make(...refs[i]); t0 = Date.now(); let done = false;
@@ -108,6 +114,7 @@
   }
 
   function exam() {
+    view = null;
     const L = S.live, Q = L.q.map(x => Gen.make(...x)); let since = Date.now(); const spent = Q.map(() => 0);
     const tick = () => { if (!S.live) return clearInterval(timer); const s = Math.max(0, Math.round((L.end - Date.now()) / 1000)), e = $('#tm'); if (e) { e.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); e.classList.toggle('low', s < 120); } if (s <= 0) submit(); };
     const go = i => { spent[L.i] += (Date.now() - since) / 1000; since = Date.now(); L.i = i; save(); draw(); };
@@ -129,8 +136,13 @@
     };
     draw();
   }
-  function route() { const [a, b] = location.hash.replace(/^#\/?/, '').split('/'), v = Object.hasOwn(V, a) ? a : ''; document.querySelectorAll('nav a').forEach(x => { const h = x.getAttribute('href').slice(2); if (h === (['topic', 'practice'].includes(v) ? 'topics' : v)) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); V[v](b); scrollTo(0, 0); }
+  function route() { const [a, b] = location.hash.replace(/^#\/?/, '').split('/'), v = Object.hasOwn(V, a) ? a : ''; view = v; document.querySelectorAll('nav a').forEach(x => { const h = x.getAttribute('href').slice(2); if (h === (['topic', 'practice'].includes(v) ? 'topics' : v)) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); V[v](b); scrollTo(0, 0); }
   addEventListener('hashchange', route); addEventListener('keydown', e => { if (onKey && !e.ctrlKey && !e.metaKey && !e.altKey) onKey(e); });
   addEventListener('storage', e => { if (e.key === KEY && e.newValue) try { S = State.merge(S, State.clean(JSON.parse(e.newValue), DEV)); } catch (x) { } });
   route();
+  Sync.init({
+    get: () => S,
+    merge: o => { const b = JSON.stringify(S); S = State.merge(S, o); if (JSON.stringify(S) === b) return; store(); if (['', 'topics', 'mistakes', 'progress'].includes(view) && !$('details[open]') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) && !($('#tk') && $('#tk').value)) V[view](); },
+    status: () => document.querySelectorAll('.sync').forEach(e => { e.textContent = Sync.st.msg; })
+  });
 })();

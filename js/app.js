@@ -1,10 +1,16 @@
 (function () {
   const $ = s => document.querySelector(s), app = $('#app'), KEY = 'gate-ga-v1', EXAMS = State.EXAMS;
   const MOCK_MIN = 18, LET = 'ABCD', byId = Object.fromEntries(TOPICS.map(t => [t.id, t]));
-  let DEV = Math.random().toString(36).slice(2, 10).padEnd(8, '0'), S = State.fresh(), view = null, timer = null, onKey = null;
+  let DEV = Math.random().toString(36).slice(2, 10).padEnd(8, '0'), S = State.fresh(), view = null, timer = null, onKey = null, area = 'All', runs = {}, last = null;
   try { DEV = localStorage.getItem(KEY + '-dev') || DEV; localStorage.setItem(KEY + '-dev', DEV); S = State.clean(JSON.parse(localStorage.getItem(KEY)), DEV); } catch (e) { }
   function store() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function save() { store(); Sync.changed(); }
+  /* Practice sets in progress and the last mock stay on this device, so Back, reload and closing the tab lose nothing. */
+  const okQ = x => Array.isArray(x) && Object.hasOwn(Gen.T, x[0]) && Number.isFinite(x[1]), okA = v => [-1, 0, 1, 2, 3].includes(v) ? v : null, okId = k => Object.hasOwn(byId, k) || ['mixed', 'weak', 'mistakes'].includes(k), read = k => { try { return JSON.parse(localStorage.getItem(KEY + k)) || null; } catch (e) { return null; } }, write = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { } };
+  Object.entries(read('-runs') || {}).forEach(([k, v]) => { if (okId(k) && v && Array.isArray(v.q) && v.q.length && v.q.every(okQ)) runs[k] = { q: v.q, a: v.q.map((_, i) => okA((v.a || [])[i])), sp: v.q.map((_, i) => Number((v.sp || [])[i]) || 0), i: Math.min(Math.max(0, v.i | 0), v.q.length - 1), end: !!v.end, logged: !!v.logged }; });
+  { const v = read('-last'); if (v && Array.isArray(v.q) && v.q.length && v.q.every(okQ)) last = { q: v.q, a: v.q.map((_, i) => okA((v.a || [])[i])), sp: v.q.map((_, i) => Number((v.sp || [])[i]) || 0) }; }
+  const keep = () => write('-runs', runs), left_ = r => r.a.filter(x => x === null).length, open_ = k => runs[k] && !runs[k].end && runs[k].a.some(x => x !== null) ? runs[k] : null;
+  const setName = k => byId[k] ? byId[k].name : { weak: 'Weak topics', mistakes: 'Mistakes', mixed: 'Mixed practice' }[k];
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const today = () => iso(new Date()), at = s => new Date(s + 'T12:00:00'), plus = (s, n) => { const d = at(s); d.setDate(d.getDate() + n); return iso(d); }, gap = (a, b) => Math.round((at(b) - at(a)) / 864e5);
   const nice = s => at(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -36,25 +42,41 @@
       if (!p.length) return html(`<h1>${left === 0 ? 'Exam day. Good luck.' : 'This exam date has passed.'}</h1><p>Topic practice and mocks remain open.</p>${examPick()}`, bindExam);
       const T = p[0].T.slice(); if (n || logged(today(), 'mistakes')) if (!T.some(x => x[0] === 'mistakes')) T.push(['mistakes', `Redo ${n || ''} due mistake${n === 1 ? '' : 's'}`, '#/mistakes']);
       const ok = x => x[0] === 'mistakes' ? !n && logged(today(), 'mistakes') : x[0] === 'read' ? false : logged(today(), x[0]);
-      const nx = T.find(x => !ok(x)), wk = p.slice(1, 8);
-      html(`<h1>${left} day${left === 1 ? '' : 's'} to your exam</h1><p class="mut">${TOPICS.filter(t => S.done[t.id]).length} of ${TOPICS.length} topics covered. Miss a day and the plan spreads the work over the days left.</p>
-      ${S.live ? '<p class="card row sp"><span>You have a mock in progress.</span><a class="btn pri" href="#/mock">Resume mock</a></p>' : ''}
-      <h2>Today, ${nice(today())}</h2>${list(T.map(x => `<a href="${x[2]}"><span class="tick ${ok(x) ? 'on' : ''}">${ok(x) ? '✓' : ''}</span>${x[1]}<span class="r">${ok(x) ? 'Done' : x[0] === 'mock' ? MOCK_MIN + ' min' : x[0].startsWith('topic') ? 'Notes + 10 questions' : ''}</span></a>`))}
-      ${nx ? `<p style="margin-top:14px"><a class="btn pri" href="${nx[2]}">Start: ${nx[1]}</a></p>` : '<p style="margin-top:14px"><b>Today’s work is done.</b> <a href="#/practice/mixed">Do extra mixed practice</a></p>'}
-      <p class="mut"><span class="sync" role="status">${note()}</span> ${Sync.on() ? '' : '<a href="#/progress">Save progress to GitHub from this device</a>'}</p>
-      ${wk.length ? `<h2>Next ${wk.length} day${wk.length > 1 ? 's' : ''}</h2>${list(wk.map(x => `<div class="it"><span>${x.T.map(t => t[1]).join('; ')}</span><span class="r">${nice(x.d)}</span></div>`))}` : ''}${examPick()}`, bindExam);
+      const nx = T.find(x => !ok(x)), wk = p.slice(1);
+      const cov = TOPICS.filter(t => S.done[t.id]).length, tot = Object.values(S.stats).reduce((a, x) => [a[0] + x.n, a[1] + x.c], [0, 0]), st = streak(), go = Object.keys(runs).filter(open_), dn = T.filter(ok).length;
+      html(`<section class="hero"><div><h1>${left} day${left === 1 ? '' : 's'} to your exam</h1><label class="mut">Exam date <select id="ex">${dates()}</select></label></div>${ring(cov / TOPICS.length, cov, 'of ' + TOPICS.length + ' topics')}</section>
+      <div class="tiles"><div><b>${st}</b><span>day streak</span></div><div><b>${tot[0]}</b><span>questions done</span></div><div><b>${tot[0] ? pct(tot[1] / tot[0]) : '–'}</b><span>correct</span></div></div>
+      ${S.live ? '<div class="card row sp go"><span><b>Mock in progress</b><br><span class="mut">The clock is still running.</span></span><a class="btn pri" href="#/mock">Resume mock</a></div>' : ''}
+      ${go.map(k => `<div class="card row sp go"><span><b>${setName(k)}</b><br><span class="mut">${runs[k].q.length - left_(runs[k])} of ${runs[k].q.length} answered</span></span><a class="btn pri" href="#/practice/${k}">Continue</a></div>`).join('')}
+      <div class="row sp hd"><h2>Today, ${nice(today())}</h2><span class="mut">${dn} of ${T.length} done</span></div>${list(T.map(x => `<a href="${x[2]}"><span class="tick ${ok(x) ? 'on' : ''}">${ok(x) ? '✓' : ''}</span>${x[1]}<span class="r">${ok(x) ? 'Done' : x[0] === 'mock' ? MOCK_MIN + ' min' : x[0].startsWith('topic') ? 'Notes + 10 questions' : ''}</span>${arrow}</a>`))}
+      ${nx ? (S.live || go.length ? '' : `<p style="margin-top:14px"><a class="btn pri wide" href="${nx[2]}">Start: ${nx[1]}</a></p>`) : '<p style="margin-top:14px"><b>Today’s work is done.</b> <a href="#/practice/mixed">Do extra mixed practice</a></p>'}
+      ${wk.length ? `<h2>Coming up</h2>${days(wk.slice(0, 3))}${p.length > 4 ? `<details><summary>Show the full plan to ${nice(S.exam)}</summary>${days(p.slice(4))}</details>` : ''}` : ''}
+      <p class="mut" style="margin-top:20px"><span class="sync" role="status">${note()}</span> ${Sync.on() ? '' : '<a href="#/progress">Save progress to GitHub from this device</a>'}</p>`, bindExam);
     },
-    topics: () => html(`<h1>Topics</h1><p class="mut">Listed in study order. A topic counts as covered after one 10-question set.</p>${list(TOPICS.map(t => `<a href="#/topic/${t.id}"><span class="tick ${S.done[t.id] ? 'on' : ''}">${S.done[t.id] ? '✓' : ''}</span><span>${t.name}<br><span class="mut" style="font-size:.88rem">${t.area}</span></span><span class="r">${acc(t.id) === null ? 'Not started' : pct(acc(t.id)) + ' correct'}</span></a>`))}<p style="margin-top:16px"><a class="btn" href="#/practice/mixed">Mixed practice, all topics</a></p>`),
-    topic: id => { const t = byId[id]; if (!t) return V.topics(); html(`<h1>${t.name}</h1><p class="mut">${t.area}${acc(id) === null ? '' : ` · ${S.stats[id].n} answered, ${pct(acc(id))} correct, ${Math.round(S.stats[id].t / S.stats[id].n)} s each`}</p><div class="card"><ul class="notes" style="margin:0 0 12px;padding-left:20px">${t.notes.map(n => `<li>${n}</li>`).join('')}</ul><p style="margin:0"><b>Common trap:</b> ${t.trap}</p></div><a class="btn pri" href="#/practice/${id}">Practise 10 questions</a>`); },
+    topics: () => {
+      const A = ['All', 'Quant', 'Verbal', 'Analytical', 'Spatial'], L = TOPICS.filter(t => area === 'All' || t.area === area);
+      html(`<h1>Topics</h1><p class="mut">Listed in study order. A topic is covered once you answer every question in a set.</p><div class="chips" role="group" aria-label="Filter topics">${A.map(a => `<button data-a="${a}" aria-pressed="${a === area}">${a}</button>`).join('')}</div>${list(L.map(t => `<a href="#/topic/${t.id}"><span class="tick ${S.done[t.id] ? 'on' : ''}">${S.done[t.id] ? '✓' : ''}</span><span>${t.name}<br><span class="mut sm">${open_(t.id) ? `Set in progress, ${runs[t.id].q.length - left_(runs[t.id])} of ${runs[t.id].q.length} answered` : t.area}</span></span><span class="r">${acc(t.id) === null ? 'Not started' : pct(acc(t.id)) + ' correct'}</span>${arrow}</a>`))}<p class="row" style="margin-top:16px"><a class="btn" href="#/practice/mixed">Mixed practice</a>${weak().length ? '<a class="btn" href="#/practice/weak">Weakest topics</a>' : ''}</p>`, () => app.querySelectorAll('.chips button').forEach(b => b.onclick = () => { area = b.dataset.a; V.topics(); $(`[data-a="${area}"]`).focus(); }));
+    },
+    topic: id => {
+      const t = byId[id]; if (!t) return V.topics(); const k = TOPICS.indexOf(t), a = TOPICS[k - 1], b = TOPICS[k + 1], o = open_(id), n = S.stats[id];
+      html(`${back('#/topics', 'Topics')}<h1>${t.name}</h1><p class="mut">${t.area}, topic ${k + 1} of ${TOPICS.length}</p>${n ? `<div class="tiles"><div><b>${pct(acc(id))}</b><span>correct</span></div><div><b>${n.n}</b><span>answered</span></div><div><b>${Math.round(n.t / n.n)} s</b><span>per question</span></div></div>` : ''}
+      <div class="card">${notes(t)}</div><a class="btn pri wide" href="#/practice/${id}">${o ? `Continue your set, ${o.q.length - left_(o)} of ${o.q.length} answered` : 'Practise 10 questions'}</a>
+      <nav class="pn" aria-label="Other topics">${a ? `<a href="#/topic/${a.id}"><span class="mut sm">‹ Previous topic</span>${a.name}</a>` : '<span></span>'}${b ? `<a class="nxt" href="#/topic/${b.id}"><span class="mut sm">Next topic ›</span>${b.name}</a>` : ''}</nav>`);
+    },
     practice: id => {
-      const w = weak(), T = byId[id] ? [id] : id === 'weak' && w.length ? w : TOPICS.map(t => t.id);
-      quiz(byId[id] ? byId[id].name : id === 'weak' && w.length ? 'Weak topics' : 'Mixed practice', Gen.draw(T, 10, { seen: S.seen }), full => { if (!full) return; if (byId[id]) { S.done[id] = S.done[id] || today(); log('topic:' + id); } else log(id === 'weak' ? 'weak' : 'mixed'); }, '#/practice/' + id);
+      if (!okId(id)) id = 'mixed';
+      if (!runs[id]) {
+        const w = weak(); let q; if (id === 'mistakes') { q = due().slice(0, 15).map(k => [k, Math.floor(Math.random() * 2 ** 31)]); if (!q.length) return location.replace('#/mistakes'); }
+        else q = Gen.draw(byId[id] ? [id] : id === 'weak' && w.length ? w : TOPICS.map(t => t.id), 10, { seen: S.seen });
+        runs[id] = { q, a: q.map(() => null), sp: q.map(() => 0), i: 0, end: false, logged: false }; keep();
+      }
+      runs[id].end ? result(id) : quiz(id);
     },
     mistakes: () => {
-      const n = due().length, all = Object.keys(S.wrong).length;
-      html(`<h1>Mistakes</h1><p>Every question you get wrong returns here with new numbers. Answer it correctly 3 times, 1, 3 and 7 days apart, and it leaves the list.</p><div class="card row sp"><span><b>${n}</b> due now, <b>${all}</b> on the list</span>${n ? '<button class="pri" id="go">Redo due mistakes</button>' : ''}</div>${all ? '' : '<p class="mut">Nothing here yet. Wrong answers from practice and mocks are added automatically.</p>'}`, () => { if (n) $('#go').onclick = () => quiz('Mistakes', due().slice(0, 15).map(k => [k, Math.floor(Math.random() * 2 ** 31)]), full => { if (full) log('mistakes'); }, '#/mistakes'); });
+      const n = due().length, K = Object.keys(S.wrong), o = open_('mistakes'), by = TOPICS.map(t => [t, K.filter(k => Gen.T[k].t === t.id)]).filter(x => x[1].length), when = d => d <= today() ? 'Due now' : gap(today(), d) === 1 ? 'Due tomorrow' : 'Due ' + nice(d);
+      html(`<h1>Mistakes</h1><p>Every question you get wrong returns here with new numbers. Answer it correctly 3 times, 1, 3 and 7 days apart, and it leaves the list.</p><div class="tiles"><div><b>${n}</b><span>due now</span></div><div><b>${K.length}</b><span>on the list</span></div></div>${o ? '<a class="btn pri wide" href="#/practice/mistakes">Continue your mistakes set</a>' : n ? '<a class="btn pri wide" id="go" href="#/practice/mistakes">Redo due mistakes</a>' : ''}${K.length ? `<h2>By topic</h2>${list(by.map(([t, k]) => `<a href="#/topic/${t.id}"><span>${t.name}<br><span class="mut sm">${when(k.map(x => S.wrong[x].due).sort()[0])}</span></span><span class="r">${k.length} question${k.length > 1 ? 's' : ''}</span>${arrow}</a>`))}` : '<p class="mut">Nothing here yet. Wrong answers from practice and mocks are added automatically.</p>'}`);
     },
-    mock: () => S.live ? exam() : html(`<h1>Timed mock</h1><p>Same structure as the GATE General Aptitude section.</p><div class="card"><table style="margin-top:0"><tr><th>Questions</th><th>Marks each</th><th>Wrong answer</th></tr><tr><td>1 to 5</td><td>1</td><td>−1/3</td></tr><tr><td>6 to 10</td><td>2</td><td>−2/3</td></tr></table><p style="margin:0">15 marks in ${MOCK_MIN} minutes. Unanswered questions score 0. The real paper has one 3-hour clock for everything, so finishing aptitude in 15 to 20 minutes leaves time for your subject.</p></div><button class="pri" id="go">Start mock</button>${S.mocks.length ? `<h2>Past mocks</h2>${mockList()}` : ''}`, () => $('#go').onclick = () => {
+    mock: () => S.live ? exam() : html(`<h1>Timed mock</h1><p>Same structure as the GATE General Aptitude section.</p><div class="card"><table style="margin-top:0"><tr><th>Questions</th><th>Marks each</th><th>Wrong answer</th></tr><tr><td>1 to 5</td><td>1</td><td>−1/3</td></tr><tr><td>6 to 10</td><td>2</td><td>−2/3</td></tr></table><p style="margin:0">15 marks in ${MOCK_MIN} minutes. Unanswered questions score 0. The real paper has one 3-hour clock for everything, so finishing aptitude in 15 to 20 minutes leaves time for your subject.</p></div><div class="row"><button class="pri" id="go">Start mock</button>${last ? '<a class="btn" href="#/review">Review last mock</a>' : ''}</div>${S.mocks.length ? `<h2>Past mocks</h2>${mockList()}` : ''}`, () => $('#go').onclick = () => {
       const A = a => TOPICS.filter(t => t.area === a).map(t => t.id), q = [], add = (T, m, n) => q.push(...Gen.draw(T, n, { m, seen: S.seen, not: q.map(x => x[0]) }));
       add(['vocab', 'grammar'], 1, 2); add(A('Quant'), 1, 1); add(A('Analytical'), 1, 1); add(A('Spatial'), 1, 1); add(['reading'], 2, 1); add(A('Quant'), 2, 2); add(A('Analytical'), 2, 1); add(['folding', 'data', 'counting', 'geometry'], 2, 1);
       S.live = { q, a: q.map(() => null), mk: q.map(() => false), end: Date.now() + MOCK_MIN * 6e4, i: 0 }; save(); exam();
@@ -73,71 +95,108 @@
         $('#rs').onclick = async () => { let o; try { o = await State.unpack($('#bk').value); } catch (e) { return $('#m2').textContent = 'That link is incomplete or not from this site. Copy the whole link again.'; } S = State.merge(S, o); save(); V.progress(); $('#m2').textContent = 'Progress added.'; };
       });
     },
+    review: () => {
+      if (!last) return location.replace('#/mock');
+      const Q = last.q.map(x => Gen.make(...x)), A = last.a, sc = Q.reduce((s, q, i) => s + (A[i] === null ? 0 : A[i] === q.a ? q.m : -q.m / 3), 0), kind = (q, i) => A[i] === null ? 'Unanswered' : A[i] === q.a ? 'Correct' : 'Wrong', n = k => Q.filter((q, i) => kind(q, i) === k).length; let f = 'All';
+      html(`${back('#/mock', 'Mock')}<section class="hero"><div><h1>Mock result</h1><p style="margin:0">${n('Correct')} correct, ${n('Wrong')} wrong, ${n('Unanswered')} unanswered. Wrong answers cost ${Q.reduce((s, q, i) => s + (kind(q, i) === 'Wrong' ? q.m / 3 : 0), 0).toFixed(2)} marks.</p></div>${ring(Math.max(0, sc) / 15, sc.toFixed(2).replace('-', '−'), 'out of 15')}</section>
+      <h2>Solutions</h2><div class="chips" role="group" aria-label="Filter solutions">${['All', 'Wrong', 'Unanswered', 'Correct'].map(k => `<button data-f="${k}" aria-pressed="${k === 'All'}">${k}${k === 'All' ? '' : ' ' + n(k)}</button>`).join('')}</div>
+      ${Q.map((q, i) => `<details class="card sum" data-k="${kind(q, i)}"><summary>${mark(A[i] === null ? null : A[i] === q.a)}<span>Question ${i + 1}<br><span class="mut sm">${byId[q.t].name}</span></span><span class="r">${{ Correct: '+' + q.m, Wrong: '−' + q.m + '/3', Unanswered: '0' }[kind(q, i)]}</span></summary><div class="q">${q.q}</div>${opts(q, k => k === q.a ? 'ok' : k === A[i] ? 'no' : '', true)}<div class="sol">${q.s}${last.sp[i] >= 1 ? `<p class="mut" style="margin:10px 0 0">You spent ${clock(last.sp[i])}.</p>` : ''}</div></details>`).join('')}<p id="none" class="mut" hidden>No questions here.</p><p style="margin-top:16px"><a class="btn pri" href="#/">Back to today</a></p>`, () => app.querySelectorAll('.chips button').forEach(b => b.onclick = () => { f = b.dataset.f; app.querySelectorAll('.chips button').forEach(x => x.setAttribute('aria-pressed', x === b)); let c = 0; app.querySelectorAll('.sum').forEach(d => { d.hidden = f !== 'All' && d.dataset.k !== f; c += !d.hidden; }); $('#none').hidden = c > 0; }));
+    },
     load: async code => {
       let o; html('<p>Reading the link…</p>'); const h = location.hash; try { o = await State.unpack(code || ''); } catch (e) { if (location.hash === h) html('<h1>This link did not work</h1><p>It may have been cut short when it was sent. On the other device, share your progress again and copy the whole link.</p><a class="btn" href="#/">Go to today</a>'); return; } if (location.hash !== h) return;
       const c = s => Object.values(s.stats).reduce((a, v) => a + v.n, 0), m = State.merge(S, o);
       html(`<h1>Add progress from your other device?</h1><div class="card"><table style="margin:0"><tr><th></th><th>Questions</th><th>Topics</th><th>Mocks</th></tr>${[['This device now', S], ['From the link', o], ['Combined', m]].map(([l, s]) => `<tr><td>${l}</td><td>${c(s)}</td><td>${Object.keys(s.done).length}</td><td>${s.mocks.length}</td></tr>`).join('')}</table></div><div class="row"><button class="pri" id="ad">Add progress</button><a class="btn" href="#/">Cancel</a></div>`, () => $('#ad').onclick = () => { S = State.merge(S, o); save(); location.replace('#/progress'); });
     }
   };
-  const note = () => Sync.st.msg;
+  const note = () => Sync.st.msg, arrow = '<span class="ar" aria-hidden="true">›</span>', back = (h, t) => `<a class="back" href="${h}">‹ ${t}</a>`, clock = s => s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s';
+  const ring = (f, big, small) => `<div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" class="tr"/>${f > 0 ? `<circle cx="50" cy="50" r="44" class="va" pathLength="100" stroke-dasharray="${Math.min(100, f * 100)} 100"/>` : ''}</svg><div><b>${big}</b><span>${small}</span></div></div>`;
+  const mark = ok => `<span class="mk ${ok === null ? '' : ok ? 'g' : 'b'}" aria-label="${ok === null ? 'Not answered' : ok ? 'Correct' : 'Wrong'}" role="img">${ok === null ? '–' : ok ? '✓' : '✕'}</span>`;
+  const notes = t => `<ul class="notes">${t.notes.map(n => `<li>${n}</li>`).join('')}</ul><p style="margin:0"><b>Common trap:</b> ${t.trap}</p>`;
+  const days = a => list(a.map(x => `<div class="it"><span>${x.T.map(t => t[1]).join('; ')}</span><span class="r">${nice(x.d)}</span></div>`));
+  const streak = () => { const on = d => (S.log[d] || []).length > 0; let d = on(today()) ? today() : plus(today(), -1), n = 0; while (on(d)) { n++; d = plus(d, -1); } return n; };
+  function ask(title, body, yes, no) { return new Promise(res => { const d = document.createElement('dialog'); d.innerHTML = `<h2>${title}</h2><p>${body}</p><div class="row"><button class="pri" value="y" id="dy">${yes}</button><button value="n">${no}</button></div>`; d.querySelectorAll('button').forEach(b => b.onclick = () => d.close(b.value)); d.onclose = () => { d.remove(); res(d.returnValue === 'y'); }; document.body.append(d); d.showModal(); }); }
   const list = a => `<ul class="list">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  const mockList = () => list(S.mocks.slice(-10).reverse().map(m => `<div class="it">${nice(m.d)}<span class="r">${m.c} of ${m.a} attempted correct</span><b>${m.s.toFixed(2)} / 15</b></div>`));
-  const examPick = () => `<h2>Exam date</h2><p class="mut">Set the date on your admit card. The earliest GATE 2027 date is the default.</p><select id="ex" aria-label="Exam date">${EXAMS.map(d => `<option value="${d}" ${d === S.exam ? 'selected' : ''}>${nice(d)} 2027</option>`).join('')}</select>`;
+  const mockList = () => list(S.mocks.slice(-10).reverse().map(m => `<div class="it">${nice(m.d)}<span class="r">${m.c} of ${m.a} attempted correct</span><b>${m.s.toFixed(2).replace('-', '−')} / 15</b></div>`));
+  const dates = () => EXAMS.map(d => `<option value="${d}" ${d === S.exam ? 'selected' : ''}>${nice(d)} 2027</option>`).join('');
+  const examPick = () => `<h2>Exam date</h2><p class="mut">Set the date on your admit card.</p><select id="ex" aria-label="Exam date">${dates()}</select>`;
   const bindExam = () => $('#ex').onchange = e => { S.exam = e.target.value; S.examAt = Date.now(); save(); V[''](); };
-  function html(h, f) { clearInterval(timer); onKey = null; app.innerHTML = h; if (f) f(); }
+  // focus: question screens hide the tab bar on phones and show Previous / Next instead
+  function html(h, f, focus) { clearInterval(timer); onKey = null; const d = $('dialog'); if (d) d.close('n'); document.body.classList.toggle('focus', !!focus); app.innerHTML = h; if (f) f(); }
   function record(q, ok, sec) {
     const D = S.by[DEV] = S.by[DEV] || {}, s = D[q.t] = D[q.t] || { n: 0, c: 0, t: 0 }; s.n++; s.c += ok ? 1 : 0; s.t += Math.round(Math.min(300, sec)); State.total(S); S.seen[q.id] = (S.seen[q.id] || 0) + 1;
     const w = S.wrong[q.id];
     if (!ok) { S.wrong[q.id] = { b: 0, due: plus(today(), 1), u: Date.now() }; delete S.gone[q.id]; }
     else if (w && w.due <= today()) { if (w.b >= 2) { delete S.wrong[q.id]; S.gone[q.id] = Date.now(); } else { w.b++; w.u = Date.now(); w.due = plus(today(), [1, 3, 7][w.b]); } }
   }
-  const opts = (q, f) => `<div class="opts ${q.pic ? 'pic' : ''}">${q.o.map((o, i) => `<button class="opt ${f(i)}" data-i="${i}"><span class="k">${LET[i]}</span><span>${o}</span></button>`).join('')}</div>`;
+  const opts = (q, f, off) => `<div class="opts ${q.pic ? 'pic' : ''}">${q.o.map((o, i) => `<button class="opt ${f(i)}" data-i="${i}" ${off ? 'disabled' : ''}><span class="k">${LET[i]}</span><span>${o}</span></button>`).join('')}</div>`;
 
-  function quiz(name, refs, finish, again) {
-    view = null;
-    let i = 0, right = 0, t0; const miss = [];
-    const show = () => {
-      const q = Gen.make(...refs[i]); t0 = Date.now(); let done = false;
-      html(`<div class="row sp mut"><span>${name}</span><span>Question ${i + 1} of ${refs.length} · ${q.m} mark${q.m > 1 ? 's' : ''}</span></div><div class="card" style="margin-top:10px"><div class="q">${q.q}</div>${opts(q, () => '')}<div id="sol" aria-live="polite"></div></div><button id="skip">I don’t know, show me</button>`, () => {
-        const ans = k => {
-          if (done) return; done = true; const ok = k === q.a; if (ok) right++; else miss.push(q.t); record(q, ok, (Date.now() - t0) / 1000); save();
-          app.querySelectorAll('.opt').forEach((b, j) => { b.disabled = true; if (j === q.a) b.classList.add('ok'); else if (j === k) b.classList.add('no'); });
-          $('#skip').remove(); $('#sol').innerHTML = `<div class="sol"><p class="v ${ok ? 'g' : 'b'}">${ok ? 'Correct' : `Answer: ${LET[q.a]}`}</p><p>${q.s}</p><button class="pri" id="nx">${i + 1 < refs.length ? 'Next question' : 'See result'}</button></div>`;
-          $('#nx').onclick = next; $('#nx').focus();
-        };
-        app.querySelectorAll('.opt').forEach(b => b.onclick = () => ans(+b.dataset.i)); $('#skip').onclick = () => ans(-1);
-        onKey = e => { const k = 'abcd'.indexOf(e.key.toLowerCase()), n = '1234'.indexOf(e.key); if (Math.max(k, n) >= 0) ans(Math.max(k, n)); };
-      });
+  const typed = e => { const k = 'abcd'.indexOf(e.key.toLowerCase()); return e.key.length === 1 ? Math.max(k, '1234'.indexOf(e.key)) : -1; };
+  function quiz(id) {
+    view = null; const r = runs[id], from = byId[id] ? ['#/topic/' + id, 'Notes'] : id === 'mistakes' ? ['#/mistakes', 'Mistakes'] : ['#/topics', 'Topics']; let t0 = Date.now(), made = {};
+    const Q = j => made[r.q[j]] = made[r.q[j]] || Gen.make(...r.q[j]);
+    const go = j => { if (r.a[r.i] === null) r.sp[r.i] += Math.min(300, (Date.now() - t0) / 1000); r.i = j; t0 = Date.now(); keep(); draw(); scrollTo(0, 0); $('#qh').focus({ preventScroll: true }); };
+    const next = () => { if (r.i + 1 < r.q.length) return go(r.i + 1); go(r.i); if (!left_(r)) { r.end = true; keep(); } result(id); scrollTo(0, 0); };
+    const ans = k => {
+      const i = r.i, q = Q(i); if (r.a[i] !== null) return; r.sp[i] += Math.min(300, (Date.now() - t0) / 1000); r.a[i] = k; record(q, k === q.a, r.sp[i]);
+      if (!left_(r) && !r.logged) { r.logged = true; if (byId[id]) { S.done[id] = S.done[id] || today(); log('topic:' + id); } else log(id); }
+      keep(); save(); draw(true); $('#nx').focus({ preventScroll: true }); $('#sol').scrollIntoView({ block: 'nearest' });
     };
-    const next = () => { if (++i < refs.length) { show(); scrollTo(0, 0); } else { finish(true); save(); const m = [...new Set(miss)]; html(`<h1>${right} of ${refs.length} correct</h1><p>${miss.length ? 'The ones you missed are on your mistakes list and come back tomorrow.' : 'Clean set.'}</p>${m.length ? `<h2>Reread</h2>${list(m.map(t => `<a href="#/topic/${t}">${byId[t].name}</a>`))}` : ''}<p class="row" style="margin-top:18px"><a class="btn pri" href="#/">Back to today</a>${again === '#/mistakes' ? '' : '<button id="ag">Another 10</button>'}</p>`, () => { if ($('#ag')) $('#ag').onclick = route; }); } };
-    show();
+    const similar = () => { r.q.splice(r.i + 1, 0, [r.q[r.i][0], Math.floor(Math.random() * 2 ** 31)]); r.a.splice(r.i + 1, 0, null); r.sp.splice(r.i + 1, 0, 0); go(r.i + 1); };
+    const draw = now => {
+      const i = r.i, q = Q(i), a = r.a[i], done = a !== null, ok = a === q.a, end = i + 1 === r.q.length;
+      html(`<div class="row sp">${back(...from)}<span class="mut">${r.a.filter((x, j) => x !== null && x === Q(j).a).length} correct, ${left_(r)} left</span></div>
+      <div class="pal" role="group" aria-label="Questions">${r.q.map((_, j) => { const x = r.a[j], g = x === Q(j).a; return `<button data-j="${j}" class="${x === null ? '' : g ? 'g' : 'b'}" ${j === i ? 'aria-current="true"' : ''} aria-label="Question ${j + 1}${x === null ? '' : g ? ', correct' : ', wrong'}">${j + 1}<i aria-hidden="true">${x === null ? '' : g ? '✓' : '✕'}</i></button>`; }).join('')}</div>
+      <div class="card ${now ? ok ? 'yes' : 'nope' : ''}"><div class="row sp mut sm"><h1 id="qh" tabindex="-1">Question ${i + 1} of ${r.q.length}</h1><span>${byId[id] ? '' : byId[q.t].name + ', '}${q.m} mark${q.m > 1 ? 's' : ''}</span></div><div class="q">${q.q}</div>${opts(q, k => !done ? '' : k === q.a ? 'ok' : k === a ? 'no' : '', done)}
+      <div id="sol">${done ? `<div class="sol"><p id="vd" class="v ${ok ? 'g' : 'b'}">${ok ? '✓ Correct' : a === -1 ? `The answer is ${LET[q.a]}` : `✕ The answer is ${LET[q.a]}`}<span class="mut"> in ${clock(r.sp[i])}</span></p><p>${q.s}</p>${!ok && !Gen.T[q.id].bank && r.q.length < 25 ? '<button id="sm">Try a similar one</button>' : ''}</div>` : '<button id="skip" class="quiet">Show me the answer</button>'}</div></div>
+      <details class="fx"><summary>Formulas and tips: ${byId[q.t].name}</summary><div class="card">${notes(byId[q.t])}</div></details>
+      <div class="bar"><button id="pv" ${i ? '' : 'disabled'}>‹ Previous</button><button id="nx" class="${done ? 'pri' : ''}" ${done ? 'aria-describedby="vd"' : ''}>${end ? left_(r) ? 'Finish' : 'See result' : done ? 'Next ›' : 'Skip ›'}</button></div>`, () => {
+        app.querySelectorAll('.opt').forEach(b => b.onclick = () => ans(+b.dataset.i)); app.querySelectorAll('.pal button').forEach(b => b.onclick = () => go(+b.dataset.j));
+        if ($('#skip')) $('#skip').onclick = () => ans(-1); if ($('#sm')) $('#sm').onclick = similar; $('#pv').onclick = () => go(i - 1); $('#nx').onclick = next;
+        onKey = e => { if (e.key === 'ArrowLeft' && i) go(i - 1); else if (e.key === 'ArrowRight' && !end) go(i + 1); else if (typed(e) >= 0) ans(typed(e)); };
+      }, true);
+    };
+    draw();
+  }
+  function result(id) {
+    view = null; const r = runs[id], Q = r.q.map(x => Gen.make(...x)), c = Q.filter((q, i) => r.a[i] === q.a).length, l = left_(r), miss = [...new Set(Q.filter((q, i) => r.a[i] !== null && r.a[i] !== q.a).map(q => q.t))], more = id !== 'mistakes' || due().length;
+    html(`<section class="hero"><div><h1>${l ? `${l} question${l > 1 ? 's' : ''} left` : c === Q.length ? 'All correct' : 'Set finished'}</h1><p style="margin:0">${setName(id)}. ${l ? 'Answer them all to finish this set.' : miss.length ? 'The ones you missed are on your mistakes list and come back tomorrow.' : ''}</p></div>${ring(c / Q.length, c, 'of ' + Q.length + ' correct')}</section>
+    <p class="row">${l ? '<button class="pri" id="rest">Answer the rest</button>' : `${more ? `<button class="pri" id="ag">${id === 'mistakes' ? 'Redo more mistakes' : 'Another 10'}</button>` : ''}<a class="btn ${more ? '' : 'pri'}" href="#/">Back to today</a>`}</p>
+    <h2>Your answers</h2><p class="mut">Tap a question to see it again with its solution.</p>${list(Q.map((q, i) => `<button data-j="${i}">${mark(r.a[i] === null ? null : r.a[i] === q.a)}<span>Question ${i + 1}<br><span class="mut sm">${byId[q.t].name}</span></span><span class="r">${r.a[i] === null ? '' : clock(r.sp[i])}</span>${arrow}</button>`))}
+    ${miss.length ? `<h2>Reread the notes</h2>${list(miss.map(t => `<a href="#/topic/${t}">${byId[t].name}${arrow}</a>`))}` : ''}`, () => {
+      app.querySelectorAll('.list button').forEach(b => b.onclick = () => { r.i = +b.dataset.j; quiz(id); scrollTo(0, 0); });
+      if ($('#ag')) $('#ag').onclick = () => { delete runs[id]; keep(); V.practice(id); scrollTo(0, 0); }; if ($('#rest')) $('#rest').onclick = () => { r.i = r.a.indexOf(null); quiz(id); scrollTo(0, 0); };
+    });
   }
 
   function exam() {
     view = null;
     const L = S.live, Q = L.q.map(x => Gen.make(...x)); let since = Date.now(); const spent = Q.map(() => 0);
     const tick = () => { if (!S.live) return clearInterval(timer); const s = Math.max(0, Math.round((L.end - Date.now()) / 1000)), e = $('#tm'); if (e) { e.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); e.classList.toggle('low', s < 120); } if (s <= 0) submit(); };
-    const go = i => { spent[L.i] += (Date.now() - since) / 1000; since = Date.now(); L.i = i; save(); draw(); };
+    const go = i => { spent[L.i] += (Date.now() - since) / 1000; since = Date.now(); L.i = i; save(); draw(); scrollTo(0, 0); $('#qh').focus({ preventScroll: true }); };
+    const pal = () => Q.map((_, j) => `<button data-j="${j}" class="${L.a[j] !== null ? 'an' : ''} ${L.mk[j] ? 'mkd' : ''}" ${j === L.i ? 'aria-current="true"' : ''} aria-label="Question ${j + 1}${L.a[j] !== null ? ', answered' : ''}${L.mk[j] ? ', marked for review' : ''}">${j + 1}<i aria-hidden="true">${L.mk[j] ? '★' : ''}</i></button>`).join('');
+    const send = async () => { const u = L.a.filter(x => x === null).length, m = L.mk.filter(Boolean).length; if (await ask('Submit this mock?', `${Q.length - u} answered, ${u} unanswered${m ? `, ${m} marked for review` : ''}. You cannot change answers after submitting.`, 'Submit', 'Keep working') && S.live) submit(); };
     const draw = () => {
-      const i = L.i, q = Q[i];
-      html(`<div class="row sp"><span class="mut">Question ${i + 1} of ${Q.length} · ${q.m} mark${q.m > 1 ? 's' : ''}</span><span class="time" id="tm" role="timer"></span></div><div class="pal">${Q.map((_, j) => `<button data-j="${j}" class="${L.a[j] !== null ? 'an' : ''} ${L.mk[j] ? 'mk' : ''} ${j === i ? 'cur' : ''}" aria-label="Question ${j + 1}${L.a[j] !== null ? ', answered' : ''}${L.mk[j] ? ', marked for review' : ''}">${j + 1}</button>`).join('')}</div>
-      <div class="card"><div class="q">${q.q}</div>${opts(q, k => L.a[i] === k ? 'sel' : '')}<div class="row"><button id="cl" ${L.a[i] === null ? 'disabled' : ''}>Clear answer</button><button id="mk" aria-pressed="${L.mk[i]}">${L.mk[i] ? 'Unmark' : 'Mark for review'}</button></div></div>
-      <div class="row sp"><button id="pv" ${i ? '' : 'disabled'}>Previous</button>${i + 1 < Q.length ? '<button class="pri" id="nx">Next</button>' : ''}<button id="sb" class="${i + 1 < Q.length ? '' : 'pri'}">Submit mock</button></div>`, () => {
-        app.querySelectorAll('.opt').forEach(b => b.onclick = () => { L.a[i] = +b.dataset.i; go(i); }); app.querySelectorAll('.pal button').forEach(b => b.onclick = () => go(+b.dataset.j));
-        $('#cl').onclick = () => { L.a[i] = null; go(i); }; $('#mk').onclick = () => { L.mk[i] = !L.mk[i]; go(i); }; $('#pv').onclick = () => go(i - 1); if ($('#nx')) $('#nx').onclick = () => go(i + 1);
-        $('#sb').onclick = () => { const u = L.a.filter(x => x === null).length; if (confirm(u ? `Submit with ${u} unanswered?` : 'Submit the mock?')) { go(i); submit(); } };
+      const i = L.i, q = Q[i], end = i + 1 === Q.length;
+      const paint = () => { app.querySelectorAll('.opt').forEach((b, k) => { b.classList.toggle('sel', L.a[i] === k); b.setAttribute('aria-pressed', L.a[i] === k); }); $('.pal').innerHTML = pal(); app.querySelectorAll('.pal button').forEach(b => b.onclick = () => go(+b.dataset.j)); $('#cl').disabled = L.a[i] === null; $('#mk').textContent = L.mk[i] ? '★ Marked' : '☆ Mark for review'; $('#mk').setAttribute('aria-pressed', L.mk[i]); }, set = k => { L.a[i] = k; save(); paint(); };
+      html(`<div class="row sp">${back('#/', 'Today')}<span class="row"><span class="time" id="tm" role="timer"></span><button id="sb">Submit mock</button></span></div><div class="pal" role="group" aria-label="Questions"></div>
+      <div class="card"><div class="row sp mut sm"><h1 id="qh" tabindex="-1">Question ${i + 1} of ${Q.length}</h1><span>${q.m} mark${q.m > 1 ? 's' : ''}, −${q.m}/3 if wrong</span></div><div class="q">${q.q}</div>${opts(q, () => '')}<div class="row"><button id="mk" class="quiet"></button><button id="cl" class="quiet">Clear answer</button></div></div>
+      <div class="bar"><button id="pv" ${i ? '' : 'disabled'}>‹ Previous</button><button id="nx" class="pri">${end ? 'Submit' : 'Next ›'}</button></div>`, () => {
+        paint(); app.querySelectorAll('.opt').forEach(b => b.onclick = () => set(+b.dataset.i)); $('#cl').onclick = () => { set(null); $('#mk').focus(); }; $('#mk').onclick = () => { L.mk[i] = !L.mk[i]; save(); paint(); };
+        $('#pv').onclick = () => go(i - 1); $('#nx').onclick = () => end ? send() : go(i + 1); $('#sb').onclick = send;
+        onKey = e => { if ($('dialog')) return; if (e.key === 'ArrowLeft' && i) go(i - 1); else if (e.key === 'ArrowRight' && !end) go(i + 1); else if (typed(e) >= 0) set(typed(e)); };
         timer = setInterval(tick, 500); tick();
-      });
+      }, true);
     };
     const submit = () => {
-      clearInterval(timer); let sc = 0, c = 0, a = 0; Q.forEach((q, i) => { if (L.a[i] === null) return; a++; const ok = L.a[i] === q.a; c += ok; sc += ok ? q.m : -q.m / 3; record(q, ok, spent[i]); });
-      const A = L.a; S.live = null; S.mocks.push({ d: today(), s: Math.round(sc * 100) / 100, c, a, k: DEV + Date.now() }); log('mock'); save(); scrollTo(0, 0);
-      html(`<h1>Mock result</h1><p><span class="big">${sc.toFixed(2)}</span> out of 15</p><p>${c} correct, ${a - c} wrong, ${Q.length - a} unanswered. Wrong answers cost ${Q.reduce((s, q, i) => s + (A[i] !== null && A[i] !== q.a ? q.m / 3 : 0), 0).toFixed(2)} marks.</p><h2>Solutions</h2>${Q.map((q, i) => `<div class="card"><p class="mut">Question ${i + 1} · ${byId[q.t].name} · <b class="v ${A[i] === q.a ? 'g' : A[i] === null ? '' : 'b'}">${A[i] === q.a ? 'Correct, +' + q.m : A[i] === null ? 'Unanswered, 0' : 'Wrong, −' + q.m + '/3'}</b></p><div class="q">${q.q}</div>${opts(q, k => k === q.a ? 'ok' : k === A[i] ? 'no' : '').replace(/<button /g, '<button disabled ')}<div class="sol">${q.s}</div></div>`).join('')}<a class="btn pri" href="#/">Back to today</a>`);
+      clearInterval(timer); spent[L.i] += (Date.now() - since) / 1000; let sc = 0, c = 0, a = 0; Q.forEach((q, i) => { if (L.a[i] === null) return; a++; const ok = L.a[i] === q.a; c += ok; sc += ok ? q.m : -q.m / 3; record(q, ok, spent[i]); });
+      last = { q: L.q, a: L.a, sp: spent }; write('-last', last); S.live = null; S.mocks.push({ d: today(), s: Math.round(sc * 100) / 100, c, a, k: DEV + Date.now() }); log('mock'); save(); location.replace('#/review');
     };
     draw();
   }
-  function route() { const [a, b] = location.hash.replace(/^#\/?/, '').split('/'), v = Object.hasOwn(V, a) ? a : ''; view = v; document.querySelectorAll('nav a').forEach(x => { const h = x.getAttribute('href').slice(2); if (h === (['topic', 'practice'].includes(v) ? 'topics' : v)) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); V[v](b); scrollTo(0, 0); }
-  addEventListener('hashchange', route); addEventListener('keydown', e => { if (onKey && !e.ctrlKey && !e.metaKey && !e.altKey) onKey(e); });
+  function route() { const [a, b] = location.hash.replace(/^#\/?/, '').split('/'), v = Object.hasOwn(V, a) ? a : ''; view = v; const tab = v === 'practice' && b === 'mistakes' ? 'mistakes' : v === 'review' ? 'mock' : ['topic', 'practice'].includes(v) ? 'topics' : v; document.querySelectorAll('#tabs a').forEach(x => { if (x.getAttribute('href').slice(2) === tab) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); V[v](b); scrollTo(0, 0); }
+  addEventListener('hashchange', route);
+  // a link to practice starts a new set if the last one is finished; the browser's Back button returns to its result
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/practice/"]'); if (!a) return; const k = a.getAttribute('href').slice(11); if (Object.hasOwn(runs, k) && runs[k].end) { delete runs[k]; keep(); } }); addEventListener('keydown', e => { if (onKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) onKey(e); });
   addEventListener('storage', e => { if (e.key === KEY && e.newValue) try { S = State.merge(S, State.clean(JSON.parse(e.newValue), DEV)); } catch (x) { } });
   route();
   Sync.init({

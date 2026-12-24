@@ -4,6 +4,7 @@ A static website for the GATE General Aptitude section (10 questions, 15 marks).
 
 - **Today:** a day-by-day plan that counts down to your exam date and rebalances if you miss a day
 - **Topics:** 21 topics with short notes and 10-question sets, most with freshly generated numbers
+- **Practice:** Previous and Next, a numbered strip to jump between questions, and sets that resume where you left off
 - **Mock:** 10 questions in 18 minutes with GATE negative marking
 - **Mistakes:** wrong answers return after 1, 3 and 7 days
 - **Progress:** accuracy by topic, saved to `progress.json` on the `progress` branch so every device sees it

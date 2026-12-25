@@ -103,3 +103,22 @@ sup,sub{font-size:.72em}
 .src{display:inline-block;font-size:.82rem;font-weight:600;color:var(--ac);background:var(--soft);border-radius:20px;padding:2px 11px;margin:8px 0 10px}
 .lk{color:var(--ink);text-decoration:none;margin-top:14px}.lk:hover{border-color:var(--ac)}.mt{margin-top:10px}.chips+h2{margin-top:18px}
 .q table{display:block;overflow-x:auto}.q th,.q td{overflow-wrap:normal}.list .r.nw{white-space:nowrap;max-width:none}
+#cb{gap:7px;padding:8px 12px;color:var(--ac);font-weight:600}#cb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#cb[aria-expanded=true]{background:var(--soft);border-color:var(--ac)}
+.focus header{position:sticky;top:0;z-index:4}.focus #sol,.focus #qh{scroll-margin-top:76px}
+#calc{position:fixed;z-index:6;right:16px;bottom:16px;width:560px;max-width:calc(100vw - 16px);max-height:calc(100vh - 8px);overflow:auto;background:var(--card);border:1px solid var(--mut);border-radius:10px;box-shadow:0 10px 32px rgb(0 0 0/.3);outline:0;touch-action:manipulation}
+#calc.min{width:330px}#calc.min .cb{display:none}#calc[style*=left]{right:auto;bottom:auto}
+.ct{display:flex;align-items:center;gap:4px;background:var(--hero);color:var(--hink);padding:2px 4px 2px 14px;cursor:move;user-select:none;touch-action:none;position:sticky;top:0;z-index:1}.ct b{margin-right:auto}
+#calc .ct button{background:none;border-color:transparent;color:var(--hink);min-width:44px;min-height:40px;padding:4px 10px}#calc .ct button:hover{background:#ffffff2b}.ct :focus-visible{outline-color:var(--hink);outline-offset:-3px}
+.cb{padding:10px}.cs{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:6px 12px;margin-bottom:8px;text-align:right;font-variant-numeric:tabular-nums}
+.cl{height:1.5em;overflow-x:auto;white-space:pre;color:var(--mut);font-size:.9rem;scrollbar-width:none}.cv{display:flex;align-items:baseline;justify-content:space-between}.cm{color:var(--ac);font-weight:700}.cx{font-size:1.6rem;font-weight:600;line-height:1.35}.cx.long{font-size:1.15rem;line-height:1.88}
+.ck{display:grid;grid-template-columns:6fr 5fr;gap:8px}.ks,.kn{display:grid;gap:4px;grid-auto-rows:38px}.ks{grid-template-columns:repeat(6,1fr)}.kn{grid-template-columns:repeat(5,1fr)}
+.ck button{min-height:0;min-width:0;padding:0;border-radius:6px;font-size:.86rem;background:var(--bg);display:block;white-space:nowrap}.kn button{font-size:1rem}.ck .w2{grid-column:span 2}.ck .h2{grid-row:span 2}.ck .red{color:var(--no);background:var(--nob)}.ck .eq{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:700}
+.ang{grid-column:span 5;display:flex;gap:16px;align-items:center;justify-content:center;font-size:.9rem}.ang label{display:flex;align-items:center;gap:6px;min-height:36px}.ang input{flex:none;min-height:0;width:18px;height:18px;margin:0;accent-color:var(--ac)}
+#calc .cf{display:none}.ch{font-size:.9rem;margin-bottom:8px}.ch p{margin:0 0 6px}.ch dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 20px}.ch dl div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}.ch dd{margin:0;font-weight:600;white-space:nowrap}.ch dt{color:var(--mut)}
+@media(max-width:640px){#calc,#calc.min{inset:auto 0 0;width:auto;max-width:none;border-radius:12px 12px 0 0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}#calc.min{bottom:calc(69px + env(safe-area-inset-bottom));padding-bottom:0}.ct{cursor:default}.cb{padding:8px}.cs{padding:3px 12px}
+.ck{grid-template-columns:1fr}.ks{display:none}.sci .ks{display:grid}#calc .cf{display:flex;width:100%;min-height:36px;padding:4px;margin-bottom:6px;font-size:.9rem;color:var(--ac)}.kn{grid-auto-rows:42px}.kn button{font-size:1.1rem}.sci .ks{grid-auto-rows:36px}.sci .kn{grid-auto-rows:38px}.ch dl{grid-template-columns:1fr}#cb{margin:-2px 0}}
+@media(max-width:380px){#cb span{display:none}#cb{padding:0;width:44px}}
+@media(max-height:560px) and (min-width:641px){.ks,.kn{grid-auto-rows:32px}}
+.ct b{white-space:nowrap}@media(max-width:380px){.ct b{font-size:.92rem}#calc .ct button{padding:4px 6px}}
+@media(min-width:641px) and (max-width:960px){#cb span{display:none}#cb{padding:0;width:44px}header{column-gap:12px}#theme{margin-left:-8px}}
+@media(min-width:641px) and (max-width:840px){#tabs svg{display:none}#tabs a{padding:8px}}

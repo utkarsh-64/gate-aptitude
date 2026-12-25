@@ -160,7 +160,7 @@
   }
   const opts = (q, f, off) => `<div class="opts ${q.pic ? 'pic' : ''}">${q.o.map((o, i) => `<button class="opt ${f(i)}" data-i="${i}" ${off ? 'disabled' : ''}><span class="k">${LET[i]}</span><span>${o}</span></button>`).join('')}</div>`;
 
-  const typed = e => { const k = 'abcd'.indexOf(e.key.toLowerCase()); return e.key.length === 1 ? Math.max(k, '1234'.indexOf(e.key)) : -1; };
+  const typed = e => { if (Calc.busy()) return -1; const k = 'abcd'.indexOf(e.key.toLowerCase()); return e.key.length === 1 ? Math.max(k, '1234'.indexOf(e.key)) : -1; };
   function quiz(id) {
     view = null; const r = runs[id], from = byId[id] ? ['#/topic/' + id, 'Notes'] : id === 'mistakes' ? ['#/mistakes', 'Mistakes'] : okPaper(id) ? ['#/paper/' + id.slice(1), 'Paper'] : okPast(id) ? ['#/topic/' + id.slice(2), 'Notes'] : ['#/topics', 'Topics']; let t0 = Date.now(), made = {};
     const Q = j => made[r.q[j]] = made[r.q[j]] || Gen.make(...r.q[j]);
@@ -230,7 +230,7 @@
   addEventListener('storage', e => { if (e.key === KEY && e.newValue) try { S = State.merge(S, State.clean(JSON.parse(e.newValue), DEV)); } catch (x) { } });
   const TH = document.documentElement, isDark = () => TH.dataset.theme ? TH.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches, lab = () => $('#theme').setAttribute('aria-label', isDark() ? 'Switch to light colours' : 'Switch to dark colours');
   $('#theme').onclick = () => { TH.dataset.theme = isDark() ? 'light' : 'dark'; try { localStorage.setItem(KEY + '-theme', TH.dataset.theme); } catch (e) { } lab(); }; lab();
-  route();
+  route(); Calc.init($('#cb'));
   Sync.init({
     get: () => S,
     merge: o => { const b = JSON.stringify(S); S = State.merge(S, o); if (JSON.stringify(S) === b) return; store(); if (['', 'topics', 'mistakes', 'progress'].includes(view) && !$('details[open]') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) && !($('#tk') && $('#tk').value)) V[view](); },

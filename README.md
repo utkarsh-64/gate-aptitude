@@ -7,6 +7,7 @@ A static website for the GATE General Aptitude section (10 questions, 15 marks).
 - **Previous year questions:** 268 real aptitude questions from 27 GATE CS papers (2010 to 2026), by year or by topic, each labelled with its year, set and question number
 - **Practice:** Previous and Next, a numbered strip to jump between questions, and sets that resume where you left off
 - **Mock:** 10 questions in 18 minutes with GATE negative marking
+- **Calculator:** an on-screen scientific calculator with the same kind of layout as the one in the exam, on every page (`js/calc.js`). It is a copy made for practice, not the official one
 - **Mistakes:** wrong answers return after 1, 3 and 7 days
 - **Progress:** accuracy by topic, saved to `progress.json` on the `progress` branch so every device sees it
 
@@ -18,7 +19,7 @@ Settings → Pages → Source: *Deploy from a branch* → Branch: `main`, folder
 
 ## Develop
 
-Open `index.html` in a browser; there is no build step. Run `node test/test.js` after changing questions, `node test/pyq.js` after changing previous year questions, `node test/notes.js` after changing notes, and `node test/state.js` after changing how progress is saved. Add new questions at the end of a topic's list in `js/bank.js`, because saved mistakes refer to them by position.
+Open `index.html` in a browser; there is no build step. Run `node test/test.js` after changing questions, `node test/pyq.js` after changing previous year questions, `node test/notes.js` after changing notes, `node test/calc.js` after changing the calculator, and `node test/state.js` after changing how progress is saved. Add new questions at the end of a topic's list in `js/bank.js`, because saved mistakes refer to them by position.
 
 ## Previous year questions
 

@@ -209,8 +209,9 @@
   function addBank(b) { for (const t in b) b[t].forEach((r, i) => { const [m, q, a, w1, w2, w3, s] = r; T[t + '-b' + i] = { t, m, bank: 1, f: () => X(q, a, [w1, w2, w3], s) }; }); }
   function make(id, seed) { const e = T[id]; if (!e) return null; rnd = seeded(seed); try { return Object.assign({ id, seed, t: e.t, m: e.m }, e.f()); } finally { rnd = Math.random; } }
   const newSeed = () => Math.floor(Math.random() * 2 ** 31);
+  // Real GATE questions (py) are never drawn here, so past papers stay fresh until you open them.
   // Draw n question refs from topics; no template repeats until every one is used. Bank items least recently seen come first.
-  function draw(topics, n, o = {}) { const ids = Object.keys(T).filter(k => topics.includes(T[k].t) && (!o.m || T[k].m === o.m) && !(o.not || []).includes(k)); const out = []; const seen = o.seen || {}; while (out.length < n && ids.length) { const p = shuf(ids).sort((a, b) => (T[a].bank ? seen[a] || 0 : 0) - (T[b].bank ? seen[b] || 0 : 0)); for (const id of p) if (out.length < n) out.push([id, newSeed()]); if (ids.every(i => T[i].bank)) break; } return shuf(out); }
+  function draw(topics, n, o = {}) { const ids = Object.keys(T).filter(k => !T[k].py && topics.includes(T[k].t) && (!o.m || T[k].m === o.m) && !(o.not || []).includes(k)); const out = []; const seen = o.seen || {}; while (out.length < n && ids.length) { const p = shuf(ids).sort((a, b) => (T[a].bank ? seen[a] || 0 : 0) - (T[b].bank ? seen[b] || 0 : 0)); for (const id of p) if (out.length < n) out.push([id, newSeed()]); if (ids.every(i => T[i].bank)) break; } return shuf(out); }
   const api = { T, make, draw, addBank, shuf };
   if (typeof module !== 'undefined') module.exports = api; else root.Gen = api;
 })(typeof self !== 'undefined' ? self : this);

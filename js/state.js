@@ -1,6 +1,6 @@
 /* Saved progress: validation, combining two devices, and packing into a link. */
 (function (root) {
-  const node = typeof module !== 'undefined', G = node ? require('./gen.js') : root.Gen, TP = node ? require('./notes.js') : TOPICS, isTopic = Object.fromEntries(TP.map(t => [t.id, 1]));
+  const node = typeof module !== 'undefined', G = node ? require('./gen.js') : root.Gen, TP = node ? require('./notes.js') : TOPICS, PQ = node && require('./pyq.js').add(G), isTopic = Object.fromEntries(TP.map(t => [t.id, 1]));
   const EXAMS = ['2027-02-06', '2027-02-07', '2027-02-13', '2027-02-14', '2027-02-20', '2027-02-21'];
   // by: answer counts per device, so combining never counts the same answers twice. stats: their total.
   const fresh = () => ({ exam: EXAMS[0], examAt: 0, by: {}, stats: {}, done: {}, log: {}, wrong: {}, gone: {}, seen: {}, mocks: [], live: null });

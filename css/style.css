@@ -99,3 +99,7 @@ h3{font-size:1rem;margin:0 0 6px}.lead{font-size:1.04rem;max-width:68ch}
 @media(max-width:640px){.fl{grid-template-columns:1fr}#theme{margin:-6px -6px -6px 0}}
 @media(min-width:641px){#theme{margin-left:-14px}}
 sup,sub{font-size:.72em}
+.pq{display:block;max-width:100%;height:auto;max-height:560px;object-fit:contain;margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px}
+.src{display:inline-block;font-size:.82rem;font-weight:600;color:var(--ac);background:var(--soft);border-radius:20px;padding:2px 11px;margin:8px 0 10px}
+.lk{color:var(--ink);text-decoration:none;margin-top:14px}.lk:hover{border-color:var(--ac)}.mt{margin-top:10px}.chips+h2{margin-top:18px}
+.q table{display:block;overflow-x:auto}.q th,.q td{overflow-wrap:normal}.list .r.nw{white-space:nowrap;max-width:none}
